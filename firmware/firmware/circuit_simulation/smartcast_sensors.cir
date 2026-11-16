@@ -1,0 +1,20 @@
+* Smartcast sensor inputs. Nano 33 BLE analog pins must stay between 0 and 3.3 V.
+* Open in LTspice, Run, then View > SPICE Error Log (Ctrl+L). Values are listed for each FSR resistance.
+
+* FSR resistance swept from 1 Meg (no press) down to 1k (hard press).
+.step param Rf list 1Meg 100k 30k 10k 3k 1k
+
+* ---- A) As drawn on the schematic: 10k pull-up to +5 V, FSR from A0 to GND ----
+V5 v5 0 5
+Rpu v5 a0_schematic 10k
+Rfsr1 a0_schematic 0 {Rf}
+
+* ---- B) Recommended: FSR from 3.3 V to A0, 10k pull-down to GND (what the firmware expects) ----
+V33 v33 0 3.3
+Rfsr2 v33 a0_fixed {Rf}
+Rpd a0_fixed 0 10k
+
+.meas TRAN A0_as_drawn    MAX V(a0_schematic)
+.meas TRAN A0_recommended MAX V(a0_fixed)
+.tran 0 10u
+.end

@@ -1,0 +1,57 @@
+* Smartcast power and drive circuit (final schematic)
+* 3.7 V 1200 mAh LiPo -> 5 V USB booster -> Peltier on Q1 (D3), fan on Q2 (D9), Nano
+* Open in LTspice (File > Open, file type "Netlists"), Run, then View > SPICE Error Log (Ctrl+L).
+* Steps: 4.2 V (full), 3.7 V (typical), 3.0 V (nearly empty).
+
+.param Rint=0.10 Eff=0.88 Duty=0.70 Fpwm=500 Rpelt=3.33
+.step param Vbat list 4.2 3.7 3.0
+
+* ---- Battery: 1200 mAh LiPo pouch, about 0.1 ohm internal resistance (check its datasheet) ----
+Vcell bat_int 0 {Vbat}
+Rcell bat_int bat {Rint}
+
+* ---- 5 V USB booster (behavioural): ideal 5 V out, battery supplies output power / efficiency ----
+Vreg v5 0 5
+Breg bat 0 I=max(0,-I(Vreg))*5/({Eff}*max(V(bat),0.5))
+
+* ---- Nano 33 BLE: about 50 mA ----
+Rnano v5 0 100
+
+* ---- Peltier on Q1, PWM from D3 at the firmware's 70 % cap ----
+* Peltier "5V 1.5A" = about 3.33 ohm.
+Vd3 d3 0 PULSE(0 3.3 0 1u 1u {Duty/Fpwm} {1/Fpwm})
+Rg1 d3 g1 220
+Rpd1 g1 0 10k
+Rpelt v5 pelt_d {Rpelt}
+M1 pelt_d g1 0 0 NMOS60A
+
+* ---- Fan on Q2 from D9: on from 5 ms to 30 ms, so the switch-off spike shows at 30 ms ----
+Vd9 d9 0 PULSE(0 3.3 5m 1u 1u 25m 100m)
+Rg2 d9 g2 220
+Rpd2 g2 0 10k
+Rfan v5 fan_m 25
+Lfan fan_m fan_d 2m
+M2 fan_d g2 0 0 NMOS60A
+* Recommended flyback diode across the fan (not on the schematic yet).
+* Put a * at the start of the next line and re-run to see the spike without it.
+Dfly fan_d v5 1N5819
+
+* Approximate 30 V / 60 A logic-level MOSFET. Replace with the real part's SPICE model for final checks.
+.model NMOS60A VDMOS(Vto=1.8 Kp=60 Rd=3m Rs=2m Rg=1 Cgdmax=0.9n Cgdmin=0.1n Cgs=1.1n Cjo=0.6n Is=1e-11 Rb=5m mfg=approx)
+.model 1N5819 D(Is=31.7u Rs=0.051 N=1.373 Cjo=110p M=0.35 Eg=0.69 Xti=2 Iave=1 Vpk=40 type=Schottky)
+
+* ---- Measurements ----
+.meas TRAN Ipelt_peak   MAX I(Rpelt)
+.meas TRAN Ipelt_avg    AVG I(Rpelt) FROM 10m TO 50m
+.meas TRAN I5V_peak     MAX -I(Vreg)
+.meas TRAN Ibat_peak    MAX I(Breg)
+.meas TRAN Ibat_avg     AVG I(Breg) FROM 10m TO 25m
+.meas TRAN Vbat_min     MIN V(bat)
+.meas TRAN Ifan         AVG I(Rfan) FROM 10m TO 25m
+.meas TRAN Vdrain_spike MAX V(fan_d) FROM 29m TO 35m
+.meas TRAN P_Q1         AVG V(pelt_d)*Id(M1) FROM 10m TO 50m
+.meas TRAN P_Q2         AVG V(fan_d)*Id(M2) FROM 10m TO 25m
+.meas TRAN Vgate_Q1     MAX V(g1)
+
+.tran 0 50m 0 2u
+.end
